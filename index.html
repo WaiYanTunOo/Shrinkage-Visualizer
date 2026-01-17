@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ledoit-Wolf Shrinkage Visualizer</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        /* --- Perfect Slider CSS --- */
+        
+        /* Reset basic appearance */
+        input[type=range] {
+            -webkit-appearance: none; /* Hides the slider so that custom slider can be made */
+            width: 100%; /* Specific width is required for Firefox. */
+            background: transparent; /* Otherwise white in Chrome */
+        }
+        
+        input[type=range]:focus {
+            outline: none; /* Removes the blue border. You should probably do some kind of focus styling for accessibility reasons though. */
+        }
+
+        /* --- Webkit (Chrome/Safari/Edge) --- */
+
+        /* Track */
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 8px;
+            cursor: pointer;
+            background: #cbd5e1; /* slate-300 */
+            border-radius: 9999px;
+            transition: background 0.2s;
+        }
+
+        input[type=range]:hover::-webkit-slider-runnable-track {
+            background: #94a3b8; /* slate-400 */
+        }
+
+        /* Thumb */
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 24px;
+            width: 24px;
+            border-radius: 50%;
+            background: #2563eb; /* blue-600 */
+            cursor: grab;
+            margin-top: -8px; /* (TrackHeight 8px / 2) - (ThumbHeight 24px / 2) = 4 - 12 = -8 */
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            border: 3px solid #ffffff;
+            transition: transform 0.1s ease, background-color 0.2s, box-shadow 0.2s;
+        }
+
+        input[type=range]::-webkit-slider-thumb:hover {
+            background: #1d4ed8; /* blue-700 */
+            transform: scale(1.1);
+        }
+
+        input[type=range]:active::-webkit-slider-thumb {
+            cursor: grabbing;
+            transform: scale(0.95);
+            background: #1e40af; /* blue-800 */
+            box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.3); /* Focus ring effect */
+        }
+
+        /* --- Firefox --- */
+
+        /* Track */
+        input[type=range]::-moz-range-track {
+            width: 100%;
+            height: 8px;
+            cursor: pointer;
+            background: #cbd5e1;
+            border-radius: 9999px;
+            transition: background 0.2s;
+        }
+        
+        input[type=range]:hover::-moz-range-track {
+            background: #94a3b8;
+        }
+
+        /* Thumb */
+        input[type=range]::-moz-range-thumb {
+            height: 24px;
+            width: 24px;
+            border: 3px solid #ffffff;
+            border-radius: 50%;
+            background: #2563eb;
+            cursor: grab;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            transition: transform 0.1s ease, background-color 0.2s, box-shadow 0.2s;
+        }
+
+        input[type=range]::-moz-range-thumb:hover {
+            background: #1d4ed8;
+            transform: scale(1.1);
+        }
+
+        input[type=range]:active::-moz-range-thumb {
+            cursor: grabbing;
+            transform: scale(0.95);
+            background: #1e40af;
+            box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.3);
+        }
+    </style>
+</head>
+<body class="bg-slate-50 font-sans min-h-screen flex flex-col items-center justify-center p-4 md:p-8">
+
+    <div class="max-w-5xl w-full bg-white rounded-xl shadow-xl overflow-hidden border border-slate-200">
+        
+        <!-- Header -->
+        <div class="bg-slate-900 p-6 text-white flex flex-col md:flex-row justify-between items-center gap-4">
+            <div>
+                <h1 class="text-2xl font-bold flex items-center gap-2">
+                    <i data-lucide="refresh-cw" class="text-blue-400 w-6 h-6"></i>
+                    Shrinkage Visualizer
+                </h1>
+                <p class="text-slate-400 text-sm mt-1">
+                    Visualizing the Ledoit-Wolf estimator (p=50, n=20)
+                </p>
+            </div>
+            <button 
+                id="btn-regenerate"
+                class="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors text-sm font-medium shadow-lg active:transform active:scale-95"
+            >
+                <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                Regenerate Noise
+            </button>
+        </div>
+
+        <!-- Main Content -->
+        <div class="p-8">
+            
+            <div class="flex flex-col md:flex-row justify-center items-start gap-8 md:gap-16 mb-8">
+                
+                <!-- Left Panel: Sample Covariance -->
+                <div class="flex flex-col items-center group w-full max-w-[300px]">
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="w-3 h-3 rounded-full bg-red-500"></span>
+                        <h3 class="text-lg font-bold text-slate-800">Sample Matrix (S)</h3>
+                    </div>
+                    <div class="relative shadow-lg rounded-lg overflow-hidden border border-slate-200 aspect-square w-full">
+                        <canvas id="canvas-raw" class="w-full h-full"></canvas>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-3 text-center bg-slate-100 p-2 rounded w-full">
+                        Standard Maximum Likelihood Estimator. <br/>
+                        Notice the noisy off-diagonal colors.
+                    </p>
+                </div>
+
+                <!-- Right Panel: Shrunk Covariance -->
+                <div class="flex flex-col items-center group w-full max-w-[300px]">
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="w-3 h-3 rounded-full bg-blue-500"></span>
+                        <h3 class="text-lg font-bold text-slate-800">Shrinkage Matrix</h3>
+                    </div>
+                    <div class="relative shadow-lg rounded-lg overflow-hidden border border-slate-200 aspect-square w-full">
+                        <canvas id="canvas-shrunk" class="w-full h-full"></canvas>
+                    </div>
+                     <p class="text-xs text-slate-500 mt-3 text-center bg-slate-100 p-2 rounded w-full">
+                        (1 - α)S + αTarget<br/>
+                        Noise is dampened towards the diagonal.
+                    </p>
+                </div>
+
+            </div>
+
+            <!-- Controls -->
+            <div class="bg-slate-100 rounded-xl p-6 border border-slate-200 max-w-2xl mx-auto shadow-inner">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="flex items-center gap-2">
+                        <label class="text-sm font-bold text-slate-800 uppercase tracking-wide">Shrinkage Coefficient (α)</label>
+                        <div class="group relative inline-block">
+                            <i data-lucide="info" class="text-slate-400 w-4 h-4 cursor-help hover:text-blue-600"></i>
+                            <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 bg-slate-800 text-white text-xs p-3 rounded shadow-xl hidden group-hover:block z-10 pointer-events-none">
+                                Controls the balance between the noisy Sample Covariance (0.0) and the structured Target Matrix (1.0).
+                            </div>
+                        </div>
+                    </div>
+                    <span id="alpha-display" class="text-lg font-mono font-bold text-blue-600 bg-white px-3 py-1 rounded border border-blue-100">
+                        0.50
+                    </span>
+                </div>
+                
+                <input 
+                    type="range" 
+                    id="slider-alpha"
+                    min="0" 
+                    max="1" 
+                    step="0.01"
+                    value="0.5"
+                    class="w-full bg-transparent"
+                />
+                
+                <div class="flex justify-between text-xs text-slate-500 mt-2 font-mono uppercase">
+                    <span>Raw Sample</span>
+                    <span>Perfect Diagonal</span>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Footer -->
+        <div class="bg-slate-50 p-4 border-t border-slate-200 flex justify-center gap-4 text-xs text-slate-500">
+            <span class="flex items-center gap-1">
+                <i data-lucide="code" class="w-3 h-3"></i>
+                Vanilla JS + Tailwind
+            </span>
+            <span class="flex items-center gap-1">
+                <i data-lucide="external-link" class="w-3 h-3"></i>
+                Ledoit-Wolf Algorithm
+            </span>
+        </div>
+    </div>
+
+    <!-- Application Logic -->
+    <script>
+        // --- Configuration ---
+        const nSamples = 20;
+        const nFeatures = 50;
+        
+        // --- State ---
+        let sampleCov = [];
+        let shrinkageAlpha = 0.5;
+
+        // --- DOM Elements ---
+        const canvasRaw = document.getElementById('canvas-raw');
+        const canvasShrunk = document.getElementById('canvas-shrunk');
+        const sliderAlpha = document.getElementById('slider-alpha');
+        const alphaDisplay = document.getElementById('alpha-display');
+        const btnRegenerate = document.getElementById('btn-regenerate');
+
+        // --- Math Functions ---
+
+        function generateData() {
+            // 1. Generate Random Gaussian Data (20x50)
+            const newData = [];
+            for (let i = 0; i < nSamples; i++) {
+                const row = [];
+                for (let j = 0; j < nFeatures; j++) {
+                    // Box-Muller transform
+                    const u = 1 - Math.random(); 
+                    const v = Math.random();
+                    const z = Math.sqrt( -2.0 * Math.log( u ) ) * Math.cos( 2.0 * Math.PI * v );
+                    row.push(z);
+                }
+                newData.push(row);
+            }
+
+            // 2. Compute Sample Covariance: S = (X^T * X) / n
+            const cov = Array(nFeatures).fill(0).map(() => Array(nFeatures).fill(0));
+            
+            for (let i = 0; i < nFeatures; i++) {
+                for (let j = 0; j < nFeatures; j++) {
+                    let sum = 0;
+                    for (let k = 0; k < nSamples; k++) {
+                        sum += newData[k][i] * newData[k][j];
+                    }
+                    cov[i][j] = sum / nSamples;
+                }
+            }
+            
+            sampleCov = cov;
+            render();
+        }
+
+        function getColor(value) {
+            // Map value to Red-White-Blue heatmap scale
+            const maxVal = 2.5; 
+            const normalized = Math.max(-1, Math.min(1, value / maxVal));
+            
+            let r, g, b;
+            if (normalized < 0) {
+                // Negative: White to Red
+                const t = Math.abs(normalized);
+                r = Math.round(255 + (178 - 255) * t);
+                g = Math.round(255 + (24 - 255) * t);
+                b = Math.round(255 + (43 - 255) * t);
+            } else {
+                // Positive: White to Blue
+                const t = normalized;
+                r = Math.round(255 + (33 - 255) * t);
+                g = Math.round(255 + (102 - 255) * t);
+                b = Math.round(255 + (172 - 255) * t);
+            }
+            return `rgb(${r},${g},${b})`;
+        }
+
+        function drawHeatmap(canvas, matrix, alpha) {
+            if (!canvas || !matrix || matrix.length === 0) return;
+            
+            const ctx = canvas.getContext('2d');
+            
+            // Set canvas logic size
+            const size = 300; 
+            const cellSize = size / nFeatures;
+
+            // Handle High DPI (Retina)
+            const dpr = window.devicePixelRatio || 1;
+            // Set actual size in memory (scaled to account for extra pixel density)
+            canvas.width = size * dpr;
+            canvas.height = size * dpr;
+            // Normalize coordinate system to use css pixels
+            ctx.scale(dpr, dpr);
+
+            ctx.clearRect(0, 0, size, size);
+
+            // Calculate Target Average Variance
+            let sumVar = 0;
+            for(let i=0; i<nFeatures; i++) sumVar += matrix[i][i];
+            const avgVar = sumVar / nFeatures;
+
+            for (let i = 0; i < nFeatures; i++) {
+                for (let j = 0; j < nFeatures; j++) {
+                    const rawVal = matrix[i][j];
+                    
+                    // Shrinkage Logic
+                    let val;
+                    if (alpha === 0) {
+                        val = rawVal;
+                    } else {
+                        const target = (i === j) ? avgVar : 0;
+                        val = (1 - alpha) * rawVal + alpha * target;
+                    }
+
+                    ctx.fillStyle = getColor(val);
+                    // +0.5 to prevent subpixel rendering gaps
+                    ctx.fillRect(j * cellSize, i * cellSize, cellSize + 0.5, cellSize + 0.5);
+                }
+            }
+        }
+
+        // --- Main Render Function ---
+        function render() {
+            if (!sampleCov) return;
+            drawHeatmap(canvasRaw, sampleCov, 0); // Raw
+            drawHeatmap(canvasShrunk, sampleCov, shrinkageAlpha); // Shrunk
+        }
+
+        // --- Event Listeners ---
+
+        sliderAlpha.addEventListener('input', (e) => {
+            shrinkageAlpha = parseFloat(e.target.value);
+            alphaDisplay.textContent = shrinkageAlpha.toFixed(2);
+            render();
+        });
+
+        btnRegenerate.addEventListener('click', () => {
+            // Add a small rotation animation to icon
+            const icon = btnRegenerate.querySelector('svg');
+            icon.classList.add('animate-spin');
+            setTimeout(() => icon.classList.remove('animate-spin'), 500);
+            
+            generateData();
+        });
+
+        // --- Initialization ---
+        
+        // Initialize Icons
+        lucide.createIcons();
+        
+        // Start App
+        generateData();
+
+    </script>
+</body>
+</html>
